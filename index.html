@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hold the Line: A Burnout Simulator for Leaders</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: a leader's "shift chart" on graph paper. Story column on the left, live team monitor pinned on the right. */
+:root{
+  --paper:#F2F3EF; --surface:#FFFFFF; --ink:#172026; --muted:#5B6670; --line:#D5D9D3; --grid:rgba(23,32,38,.05);
+  --stress:#D9480F; --recover:#0F7B6C; --accent:#2B4ACB;
+  --s1:#0F7B6C; --s2:#7A8B1E; --s3:#C88A0B; --s4:#D9480F; --s5:#B0172E;
+  --display:"Bricolage Grotesque", "Avenir Next", system-ui, sans-serif;
+  --body:"Newsreader", Georgia, "Times New Roman", serif;
+  --mono:"JetBrains Mono", ui-monospace, Menlo, monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --paper:#121619; --surface:#1A2025; --ink:#E7EBE6; --muted:#9AA5AD; --line:#2E373E; --grid:rgba(231,235,230,.04);
+    --stress:#FF7A45; --recover:#3CC2AD; --accent:#8EA2FF;
+    --s1:#3CC2AD; --s2:#B5C447; --s3:#E8B23A; --s4:#FF7A45; --s5:#FF5468;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --paper:#121619; --surface:#1A2025; --ink:#E7EBE6; --muted:#9AA5AD; --line:#2E373E; --grid:rgba(231,235,230,.04);
+  --stress:#FF7A45; --recover:#3CC2AD; --accent:#8EA2FF;
+  --s1:#3CC2AD; --s2:#B5C447; --s3:#E8B23A; --s4:#FF7A45; --s5:#FF5468;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{
+  background-color:var(--paper);
+  background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);
+  background-size:24px 24px;
+  color:var(--ink); font-family:var(--body); font-size:18px; line-height:1.55;
+}
+h1,h2,h3{font-family:var(--display); text-wrap:balance; margin:0; line-height:1.05}
+p{margin:0}
+.wrap{max-width:1180px; margin:0 auto; padding:28px 20px 64px}
+.eyebrow{font-family:var(--mono); font-size:12px; letter-spacing:.08em; text-transform:uppercase; color:var(--muted)}
+button{font:inherit; color:inherit; cursor:pointer}
+button:focus-visible{outline:3px solid var(--accent); outline-offset:2px}
+
+/* hero */
+.hero{display:grid; grid-template-columns:1.25fr 1fr; gap:36px; align-items:end; padding:12px 0 28px; border-bottom:2px solid var(--ink)}
+.hero h1{font-size:clamp(46px,7.4vw,96px); font-weight:800; letter-spacing:-.035em}
+.hero h1 em{font-style:normal; color:var(--stress)}
+.hero .lede{max-width:56ch; margin-top:18px; font-size:20px}
+.hero .meta{display:flex; flex-direction:column; gap:10px; font-size:16px; color:var(--muted)}
+.hero .meta strong{color:var(--ink); font-weight:500}
+.chain-mini{display:flex; flex-wrap:wrap; gap:6px; align-items:center; font-family:var(--mono); font-size:12px}
+.chain-mini span{border:1px solid var(--line); background:var(--surface); padding:3px 7px; border-radius:3px}
+.chain-mini i{font-style:normal; color:var(--muted)}
+
+/* steps nav */
+.steps{display:flex; gap:0; margin:22px 0 26px; font-family:var(--mono); font-size:13px; flex-wrap:wrap}
+.steps div{padding:8px 14px; border:1px solid var(--line); margin-right:-1px; background:var(--surface); color:var(--muted)}
+.steps div.on{background:var(--ink); color:var(--paper); border-color:var(--ink)}
+.steps div.done{color:var(--recover)}
+
+.layout{display:grid; grid-template-columns:minmax(0,1fr) 360px; gap:28px; align-items:start}
+.panel{background:var(--surface); border:1px solid var(--line); border-radius:6px; padding:26px}
+.stage h2{font-size:clamp(28px,3.4vw,40px); font-weight:800; letter-spacing:-.02em; margin:6px 0 12px}
+.stage .intro{max-width:62ch; color:var(--ink)}
+
+/* puzzle */
+.slots{display:grid; gap:8px; margin:22px 0 16px; counter-reset:slot}
+.slot{display:grid; grid-template-columns:34px 1fr; gap:12px; align-items:center; min-height:58px; border:1.5px dashed var(--line); border-radius:5px; padding:8px 12px}
+.slot .n{font-family:var(--mono); font-weight:600; color:var(--muted)}
+.slot.filled{border-style:solid; border-color:var(--recover); background:color-mix(in srgb,var(--recover) 8%,transparent)}
+.slot .t{font-family:var(--display); font-weight:600; font-size:17px}
+.slot .d{font-size:15px; color:var(--muted)}
+.cards{display:flex; flex-wrap:wrap; gap:10px}
+.card{border:1.5px solid var(--ink); background:var(--surface); border-radius:5px; padding:10px 14px; text-align:left; max-width:100%; transition:transform .12s}
+.card:hover{transform:translateY(-2px)}
+.card .t{font-family:var(--display); font-weight:600; font-size:16px; display:block}
+.card.wrong{animation:shake .35s; border-color:var(--stress)}
+@keyframes shake{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+.hint{margin-top:12px; font-size:16px; min-height:1.5em; color:var(--muted)}
+.hint.bad{color:var(--stress)}
+
+/* scenario */
+.weekbar{display:flex; justify-content:space-between; align-items:baseline; gap:12px; flex-wrap:wrap}
+.pressure-note{margin-top:14px; border-left:4px solid var(--stress); padding:10px 14px; background:color-mix(in srgb,var(--stress) 7%,transparent); font-size:16px}
+.pressure-note b{font-family:var(--mono); font-size:12px; letter-spacing:.06em; text-transform:uppercase; display:block; color:var(--stress)}
+.choices{display:grid; gap:10px; margin-top:20px}
+.choice{display:grid; grid-template-columns:30px 1fr; gap:10px; align-items:start; text-align:left; background:var(--surface); border:1.5px solid var(--line); border-radius:6px; padding:14px 16px; font-size:17px; transition:border-color .12s, transform .12s}
+.choice:hover:not([disabled]){border-color:var(--ink); transform:translateX(3px)}
+.choice .k{font-family:var(--mono); font-weight:600; color:var(--muted)}
+.choice[disabled]{cursor:default; opacity:.45}
+.choice.picked{opacity:1; border-color:var(--ink); border-width:2px}
+.feedback{margin-top:18px; border-top:2px solid var(--ink); padding-top:16px; display:none}
+.feedback.show{display:block}
+.feedback p{max-width:62ch}
+.chips{display:flex; flex-wrap:wrap; gap:6px; margin:12px 0}
+.chip{font-family:var(--mono); font-size:12px; padding:3px 8px; border-radius:20px; border:1px solid currentColor}
+.chip.up{color:var(--recover)} .chip.down{color:var(--stress)} .chip.cap{color:var(--accent)}
+.primary{margin-top:16px; background:var(--ink); color:var(--paper); border:0; border-radius:5px; padding:12px 20px; font-family:var(--display); font-weight:600; font-size:17px}
+.primary:hover{opacity:.88}
+.ghost{background:transparent; border:1.5px solid var(--ink); border-radius:5px; padding:10px 16px; font-family:var(--display); font-weight:600}
+
+/* monitor */
+.monitor{position:sticky; top:16px; display:grid; gap:14px}
+.monitor h3{font-size:18px; font-weight:600; margin-bottom:10px; display:flex; justify-content:space-between; align-items:baseline}
+.member{display:grid; grid-template-columns:1fr auto; gap:4px 10px; padding:9px 0; border-bottom:1px solid var(--line)}
+.member:last-child{border-bottom:0}
+.member .nm{font-family:var(--display); font-weight:600}
+.member .nm small{font-family:var(--body); font-weight:400; color:var(--muted); font-size:13px; margin-left:6px}
+.pill{font-family:var(--mono); font-size:11px; padding:2px 8px; border-radius:20px; color:#fff; white-space:nowrap; align-self:center}
+.bar{grid-column:1/-1; height:6px; background:var(--line); border-radius:3px; overflow:hidden}
+.bar i{display:block; height:100%; border-radius:3px; transition:width .5s, background-color .5s}
+.meter{display:grid; grid-template-columns:96px 1fr 34px; gap:8px; align-items:center; font-size:14px; padding:3px 0}
+.meter .lb{font-family:var(--mono); font-size:12px}
+.meter .lb b{font-weight:600}
+.meter .v{font-family:var(--mono); font-size:12px; text-align:right; font-variant-numeric:tabular-nums; color:var(--muted)}
+.meter .track{height:8px; background:var(--line); border-radius:4px; overflow:hidden}
+.meter .track i{display:block; height:100%; background:var(--accent); transition:width .5s}
+.meter.out .track i{background:var(--stress)}
+.meter.comp .track i{background:var(--recover)}
+.small{font-size:14px; color:var(--muted)}
+
+/* debrief */
+.verdict{font-family:var(--display); font-size:clamp(30px,4vw,48px); font-weight:800; letter-spacing:-.02em; margin:6px 0 10px}
+.caps{display:grid; gap:8px; margin:16px 0}
+.cap{display:grid; grid-template-columns:26px 1fr; gap:10px; align-items:start; font-size:16px}
+.cap .box{width:22px; height:22px; border:1.5px solid var(--ink); border-radius:4px; display:grid; place-items:center; font-family:var(--mono); font-size:13px}
+.cap.got .box{background:var(--recover); border-color:var(--recover); color:#fff}
+.quiz{display:grid; gap:18px; margin-top:16px}
+.q p{font-weight:500}
+.opts{display:flex; flex-wrap:wrap; gap:8px; margin-top:8px}
+.opt{border:1.5px solid var(--line); background:var(--surface); border-radius:5px; padding:8px 14px; font-family:var(--mono); font-size:14px}
+.opt:hover:not([disabled]){border-color:var(--ink)}
+.opt.right{border-color:var(--recover); background:color-mix(in srgb,var(--recover) 14%,transparent)}
+.opt.miss{border-color:var(--stress); text-decoration:line-through}
+.q .why{font-size:15px; color:var(--muted); margin-top:6px; display:none}
+.q.answered .why{display:block}
+.takeaways{display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:14px; margin-top:16px}
+.takeaways div{border-top:3px solid var(--ink); padding-top:10px; font-size:16px}
+.takeaways b{font-family:var(--display); display:block; font-size:17px; margin-bottom:4px}
+.row{display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-top:18px}
+.toast{font-family:var(--mono); font-size:13px; color:var(--recover)}
+footer{margin-top:40px; padding-top:18px; border-top:1px solid var(--line); font-size:14px; color:var(--muted); max-width:80ch}
+footer a{color:var(--accent)}
+hr{border:0; border-top:1px solid var(--line); margin:26px 0}
+
+@media (max-width:900px){
+  .hero{grid-template-columns:1fr}
+  .layout{grid-template-columns:1fr}
+  .monitor{position:static; order:-1}
+}
+@media (max-width:420px){ .panel{padding:18px} body{font-size:17px} }
+@media (prefers-reduced-motion:reduce){ *{transition:none!important; animation:none!important} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="hero">
+    <div>
+      <div class="eyebrow">A burnout simulator for leaders · about 6 minutes</div>
+      <h1>Hold the line.<br>Don't pass the <em>burnout</em> down.</h1>
+      <p class="lede">Burnout is usually treated as a personal failing. A 2026 perspective in <i>Frontiers in Public Health</i> argues it grows out of how work is set up and how teams are led. You lead four people for eight weeks. Pressure from above will keep rising, and your choices decide how much of it reaches your team.</p>
+    </div>
+    <div class="meta">
+      <span><strong>How to play:</strong> every step is a click. Nothing to type.</span>
+      <span><strong>You'll learn:</strong> the stress pathway, the SCARF model, five leadership capacities, and the numbers behind the problem.</span>
+      <div class="chain-mini" aria-label="The pathway in brief"><span>System</span><i>→</i><span>Leader</span><i>→</i><span>Brain</span><i>→</i><span>Stress or recovery</span><i>→</i><span>Org health</span></div>
+    </div>
+  </header>
+
+  <nav class="steps" id="steps" aria-label="Progress">
+    <div data-s="0">1 · The pathway</div><div data-s="1">2 · Eight weeks</div><div data-s="2">3 · Debrief</div>
+  </nav>
+
+  <div class="layout">
+    <main class="panel stage" id="stage" aria-live="polite"></main>
+    <aside class="monitor" id="monitor" aria-label="Team monitor"></aside>
+  </div>
+
+  <footer>
+    Based on Kitayama G, de Cosio FG. “Leadership, burnout, and organizational mental health: a neuroscience-informed perspective.” <i>Frontiers in Public Health</i> 14 (2026). doi:10.3389/fpubh.2026.1881851. <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC13690747/">Read the article on PubMed Central</a>.<br>
+    The scoring is a teaching model invented for this game. It simplifies the article's ideas and is not a measurement or a clinical tool. If you're struggling with burnout yourself, please talk to someone you trust or a health professional.
+  </footer>
+</div>
+
+<script>
+(function(){
+/* ---------- content ---------- */
+const PATH = [
+  {id:"macro", t:"Big structural conditions", d:"Funding, staffing, policy and workload set by the wider system."},
+  {id:"lead",  t:"Leadership behavior", d:"How the leader communicates, decides, recognizes and handles their own stress."},
+  {id:"mech",  t:"Brain and social mechanisms", d:"Threat-or-reward processing, emotional contagion, trust."},
+  {id:"fork",  t:"Chronic stress or recovery", d:"Stress that never switches off builds allostatic load. Recovery conditions let people reset."},
+  {id:"org",   t:"Organizational mental health", d:"The shared conditions that shape how well a whole workforce functions over time."}
+];
+const PATH_HINTS = {
+  macro:"Start with what sits furthest from any one person: the system around the organization.",
+  lead:"In the article, leadership sits between the system and the team. It filters what pressure gets through.",
+  mech:"Leader behavior lands in people's nervous systems first: does this feel like threat or reward?",
+  fork:"Those mechanisms push toward one of two outcomes before anything shows up at the organizational level.",
+  org:"The end of the chain is the collective result, not any single person."
+};
+const DIM = {S:"Status",C:"Certainty",A:"Autonomy",R:"Relatedness",F:"Fairness"};
+const CAPS = [
+  "Reading the team's emotional and mental state",
+  "Reducing unnecessary uncertainty",
+  "Building trust and psychological safety",
+  "Giving autonomy and recognition",
+  "Regulating your own emotional reactions"
+];
+const MEMBERS = [
+  {id:"priya", name:"Priya", role:"analyst", sens:["R","C"]},
+  {id:"marco", name:"Marco", role:"newest hire", sens:["S","F"]},
+  {id:"dana",  name:"Dana", role:"senior lead", sens:["A","F"]},
+  {id:"sam",   name:"Sam", role:"coordinator", sens:["C","A"]}
+];
+const STAGES = [
+  {n:"Engaged", c:"--s1"},
+  {n:"Fuel shortage", c:"--s2"},
+  {n:"Chronic symptoms", c:"--s3"},
+  {n:"Crisis", c:"--s4"},
+  {n:"Hitting the wall", c:"--s5"}
+];
+/* Each choice: d = SCARF deltas, comp = composure delta, rec = recovery, extra = per-member load, cap = capacity index */
+const WEEKS = [
+  {title:"The reorg rumor",
+   setup:"A rumor is going around that your department will be restructured. You've heard the same thing, but nobody has told you anything official. Your team is anxious.",
+   choices:[
+     {t:"Say nothing until there's an official announcement.", d:{C:-12,R:-4},
+      fb:"Silence feels safe for you but leaves your team guessing. To the brain, uncertainty registers as threat, and people fill the gap with worst-case stories."},
+     {t:"Tell them what you know, what you don't, and when you'll update them next.", d:{C:+14,R:+6}, cap:1,
+      fb:"You can't remove the uncertainty, but you can remove the unnecessary part. A clear 'here's what I know, and I'll update you Friday' gives people something stable to hold."},
+     {t:"Reassure everyone that nothing is going to change.", d:{C:+4,F:-6,R:-4},
+      fb:"It feels kind, but you don't actually know that. If it turns out wrong, you lose trust, and the relief people felt won't last."}
+   ]},
+  {title:"The quiet one",
+   pressure:"Hiring freeze. Two open roles won't be filled, so their work gets split across your team.", macro:12,
+   setup:"Since the freeze, Priya has gone quiet. Camera off, short answers, no questions in meetings. Her work is still on time.",
+   choices:[
+     {t:"Check in with her one-on-one and ask how the extra workload is landing.", d:{R:+12,C:+4}, cap:0,
+      fb:"Noticing changes in someone's emotional or mental state is the first of the five capacities. Asking early, privately and without judgment is how leaders catch burnout during 'fuel shortage', before it gets to 'crisis'."},
+     {t:"Mention in the team meeting that engagement seems to be slipping.", d:{S:-10,R:-8},
+      fb:"Calling out low engagement in public is a status threat. It tends to make people withdraw further, not open up."},
+     {t:"Leave it alone. Her work is fine, and she's an adult.", d:{R:-6},
+      fb:"Her output is fine for now. Burnout usually shows up as changes in mood and energy well before the work slips."}
+   ]},
+  {title:"The bad phone call",
+   setup:"A vendor delay made your team miss a deadline. Your own boss just called you and was furious. Stand-up starts in two minutes.",
+   choices:[
+     {t:"Walk in and let them know how angry leadership is. They should feel the heat too.", d:{R:-6,C:-4}, comp:-20,
+      fb:"Emotions spread through a team. When a leader is stressed, their reactions travel down the chain and multiply. Your boss's stress just became your team's stress."},
+     {t:"Take a minute to settle. State the facts calmly, and focus the team on next steps.", d:{C:+8,R:+4}, comp:+15, cap:4,
+      fb:"This is the fifth capacity: regulating your own reactions. A calm leader stops a stress spike from cascading down to the team, and a calm head also thinks more flexibly."},
+     {t:"Find out exactly who should have chased the vendor, and say so.", d:{S:-10,F:-6,R:-8}, comp:-6,
+      fb:"Blaming someone in public hurts their status and fairness at once. It also teaches everyone that mistakes are dangerous to admit."}
+   ]},
+  {title:"The flagged error",
+   setup:"In a team meeting, Marco, your newest hire, points out an error in the plan you presented. He's right.",
+   choices:[
+     {t:"Thank him in front of everyone and fix the plan right there.", d:{S:+10,R:+10,F:+4}, cap:2,
+      fb:"This is what psychological safety looks like in practice: people believe they can speak up without being punished or humiliated. You just showed the whole team that it's true here."},
+     {t:"Say \"Let's take that offline\" and move on.", d:{R:-8,S:-4},
+      fb:"It sounds neutral, but brushing him off in front of the group tells everyone that raising problems is unwelcome."},
+     {t:"Explain at length why the plan still mostly works.", d:{S:-10,R:-4},
+      fb:"Defending yourself turns his contribution into a contest he can only lose. Newer people notice threats to status quickly, and they learn to stay quiet."}
+   ]},
+  {title:"The new project",
+   setup:"A big new project lands on your team. You need to decide how to hand it out.",
+   choices:[
+     {t:"Assign every task and specify exactly how each one should be done.", d:{A:-12,C:+4},
+      fb:"It's clear, but it takes away control. When people have no say in how they work, the brain registers threat, especially in experienced people like Dana and Sam."},
+     {t:"Define the goal and deadline, then let the team decide how to split and approach it.", d:{A:+14,R:+4,S:+4}, cap:3,
+      fb:"You keep the 'what' and hand over the 'how'. In a large analysis of SCARF survey responses, autonomy came out as one of the dimensions people cared about most."},
+     {t:"Give it to Dana. She's your strongest person and will get it done.", d:{F:-10,S:-4}, extra:{dana:14},
+      fb:"Dana's workload just jumped, and everyone else saw who gets trusted. Leaning on your best people is a fast way to burn out the ones you can least afford to lose."}
+   ]},
+  {title:"The office mandate",
+   pressure:"Senior leadership mandates four days a week in the office, with two weeks' notice. You can't reverse it.", macro:12,
+   setup:"Your team finds out from a company-wide email before you've said anything. Sam has a long commute and childcare to rearrange.",
+   choices:[
+     {t:"Forward the memo with a short \"Please see below.\"", d:{C:-8,R:-6,A:-4},
+      fb:"The decision isn't yours, but your response is. Passing it straight down adds your silence to their stress."},
+     {t:"Explain what you know, push upward for exceptions, and flex whatever you control, like meeting times and focus days.", d:{C:+8,A:+10,F:+6}, cap:1,
+      fb:"You can't change the policy, but you can stand between it and your team. The article says leadership can soften, but not remove, pressure from the wider system."},
+     {t:"Vent with the team about how out of touch senior leadership is.", d:{R:+4,C:-6}, comp:-12,
+      fb:"It feels like solidarity for a minute. Then it amplifies everyone's sense of threat and makes the situation feel more hopeless."}
+   ]},
+  {title:"The promotion",
+   setup:"A promotion opens up. Marco and Sam both want it, and you get to decide.",
+   choices:[
+     {t:"Pick someone quietly and announce it by email.", d:{F:-10,C:-6},
+      fb:"Even a good decision feels unfair when the process is invisible. Fairness is about how a decision was made as much as what it was."},
+     {t:"Share the criteria in advance, then explain your decision to both of them in person.", d:{F:+14,C:+6,S:+4}, cap:2,
+      fb:"An open process lets the person who didn't get it trust the outcome anyway. In the SCARF analysis the article cites, fairness was one of the dimensions people cared about most."},
+     {t:"Go with the one you get along with best. Chemistry matters.", d:{F:-16,R:-6},
+      fb:"Teams notice favoritism immediately. A sense of unfairness registers as a strong threat, and it tends to linger."}
+   ]},
+  {title:"The milestone",
+   setup:"After a brutal quarter, the team ships the project. Everyone is exhausted.",
+   choices:[
+     {t:"Move straight on to the next goal while there's momentum.", d:{S:-6}, rec:-6,
+      fb:"Stress that never gets a break is how wear and tear builds up in the body. Skipping recovery leaves the stress system switched on."},
+     {t:"Thank each person for something specific they did, and protect a lighter week.", d:{S:+12,R:+6}, rec:+14, cap:3,
+      fb:"Specific recognition rewards people's sense of status, and a lighter week gives them real recovery. The article says burnout isn't inevitable. Sustained stress and poor recovery are what make it more likely."},
+     {t:"Send a \"Great job, all!\" email.", d:{S:+3}, rec:0,
+      fb:"It's better than nothing, but generic praise barely registers. Recognition works when people feel seen for what they actually did."}
+   ]}
+];
+const QUIZ = [
+  {q:"In a 2024 Boston Consulting Group survey across eight countries, what share of workers said they were currently dealing with burnout?", o:["18%","31%","48%","67%"], a:2,
+   why:"Nearly half. The article uses this to argue burnout is a system-level pattern, not an individual weakness."},
+  {q:"What share of leaders said they felt prepared to prevent burnout on their teams (DDI, 2023)?", o:["15%","35%","55%","75%"], a:0,
+   why:"Only 15%. In the same data, signs of burnout among leaders themselves rose 60% since 2020."},
+  {q:"According to the WHO, roughly how many working days are lost each year to depression and anxiety?", o:["120 million","1.2 billion","12 billion"], a:2,
+   why:"About 12 billion days, costing roughly a trillion US dollars in lost productivity."},
+  {q:"In an analysis of more than 15,000 SCARF responses, which two dimensions stood out most?", o:["Status and Relatedness","Fairness and Autonomy","Certainty and Status"], a:1,
+   why:"Fairness and Autonomy. The analysis also found senior leaders tended to have blind spots about them."}
+];
+
+/* ---------- state ---------- */
+const fresh = () => ({phase:0, placed:[], deck:shuffle(PATH.map(p=>p.id)), week:0, picked:null,
+  m:{S:55,C:55,A:55,R:55,F:55}, comp:60, macro:20, rec:0, extra:{priya:0,marco:0,dana:0,sam:0},
+  caps:[0,0,0,0,0], best:0, quiz:{}, peak:{}});
+let st;
+
+function shuffle(a){a=a.slice(); for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]];}
+  if(a.join()===PATH.map(p=>p.id).join()) return shuffle(a); return a;}
+const clamp=(v,lo=0,hi=100)=>Math.max(lo,Math.min(hi,v));
+const avg=a=>a.reduce((x,y)=>x+y,0)/a.length;
+
+function stressOf(mem){
+  const all=avg(Object.values(st.m));
+  const sens=avg(mem.sens.map(k=>st.m[k]));
+  const protect=0.6*all+0.4*sens;
+  const contagion=(60-st.comp)*0.35;
+  return clamp(st.macro+50-0.7*protect+contagion-st.rec+st.extra[mem.id]);
+}
+const stageOf=s=> s<35?0: s<50?1: s<65?2: s<80?3:4;
+
+/* ---------- render: monitor ---------- */
+function renderMonitor(){
+  const el=document.getElementById("monitor");
+  const team=MEMBERS.map(mem=>{
+    const s=stressOf(mem), g=stageOf(s), stg=STAGES[g];
+    return `<div class="member"><div class="nm">${mem.name}<small>${mem.role} · cares most about ${mem.sens.map(k=>DIM[k]).join(" &amp; ")}</small></div>
+      <span class="pill" style="background:var(${stg.c})">${stg.n}</span>
+      <div class="bar" role="img" aria-label="${mem.name} stress ${Math.round(s)} of 100"><i style="width:${s}%;background:var(${stg.c})"></i></div></div>`;
+  }).join("");
+  const meters=Object.keys(DIM).map(k=>`<div class="meter"><span class="lb"><b>${k}</b> ${DIM[k]}</span><span class="track"><i style="width:${st.m[k]}%"></i></span><span class="v">${Math.round(st.m[k])}</span></div>`).join("");
+  el.innerHTML=`
+   <section class="panel"><h3>Your team <span class="eyebrow">stage</span></h3>${team}
+     <p class="small" style="margin-top:8px">Stages follow Veninga &amp; Spradley's five-stage burnout progression (1981), which the article cites.</p></section>
+   <section class="panel"><h3>SCARF climate <span class="eyebrow">0–100</span></h3>${meters}
+     <hr style="margin:12px 0">
+     <div class="meter comp"><span class="lb"><b>You</b> Composure</span><span class="track"><i style="width:${st.comp}%"></i></span><span class="v">${Math.round(st.comp)}</span></div>
+     <div class="meter out"><span class="lb"><b>Sys</b> Pressure</span><span class="track"><i style="width:${st.macro}%"></i></span><span class="v">${Math.round(st.macro)}</span></div>
+     <p class="small" style="margin-top:8px">Pressure from the wider system is outside your control. What you control is how much of it reaches your team.</p></section>`;
+}
+
+function renderSteps(){
+  document.querySelectorAll("#steps div").forEach(d=>{const s=+d.dataset.s; d.className=s===st.phase?"on":s<st.phase?"done":"";});
+}
+
+/* ---------- render: phase 0 puzzle ---------- */
+function renderPuzzle(msg,bad){
+  const byId=Object.fromEntries(PATH.map(p=>[p.id,p]));
+  const slots=PATH.map((p,i)=>{
+    const id=st.placed[i];
+    return id?`<div class="slot filled"><span class="n">0${i+1}</span><div><div class="t">${byId[id].t}</div><div class="d">${byId[id].d}</div></div></div>`
+             :`<div class="slot"><span class="n">0${i+1}</span><div class="d">${i===st.placed.length?"Select the card that comes next":""}</div></div>`;
+  }).join("");
+  const left=st.deck.filter(id=>!st.placed.includes(id));
+  const done=st.placed.length===PATH.length;
+  stage().innerHTML=`<div class="eyebrow">Step 1 of 3</div><h2>Put the burnout pathway in order</h2>
+    <p class="intro">The article's main figure traces a chain from the wider system down to an organization's collective mental health. Select the cards in order, from first cause to final outcome.</p>
+    <div class="slots">${slots}</div>
+    ${done?`<p><b>That's the chain.</b> Leadership sits in the middle. You can't control the system above you, but your behavior shapes whether pressure turns into chronic stress or into conditions people can recover from. That's the part you're about to play.</p>
+      <button class="primary" id="go1">Start week 1 →</button>`
+    :`<div class="cards">${left.map(id=>`<button class="card" data-id="${id}"><span class="t">${byId[id].t}</span></button>`).join("")}</div>
+      <p class="hint ${bad?"bad":""}">${msg||""}</p>`}`;
+  stage().querySelectorAll(".card").forEach(b=>b.onclick=()=>{
+    const want=PATH[st.placed.length].id;
+    if(b.dataset.id===want){st.placed.push(want); renderPuzzle(st.placed.length<PATH.length?"Correct.":"");}
+    else{b.classList.add("wrong"); setTimeout(()=>b.classList.remove("wrong"),400);
+      document.querySelector(".hint").className="hint bad"; document.querySelector(".hint").textContent="Not quite. "+PATH_HINTS[want];}
+  });
+  const g=document.getElementById("go1"); if(g) g.onclick=()=>{st.phase=1; st.week=0; st.picked=null; enterWeek(); render();};
+}
+
+/* ---------- phase 1 weeks ---------- */
+function enterWeek(){ const w=WEEKS[st.week]; if(w.macro && !w._applied){st.macro=clamp(st.macro+w.macro);} }
+function chipList(c){
+  const out=[];
+  for(const k in (c.d||{})){const v=c.d[k]; out.push(`<span class="chip ${v>0?"up":"down"}">${DIM[k]} ${v>0?"+":""}${v}</span>`);}
+  if(c.comp) out.push(`<span class="chip ${c.comp>0?"up":"down"}">Your composure ${c.comp>0?"+":""}${c.comp}</span>`);
+  if(c.rec) out.push(`<span class="chip ${c.rec>0?"up":"down"}">Recovery ${c.rec>0?"+":""}${c.rec}</span>`);
+  if(c.extra) for(const k in c.extra) out.push(`<span class="chip down">${k[0].toUpperCase()+k.slice(1)}'s workload +${c.extra[k]}</span>`);
+  if(c.cap!==undefined) out.push(`<span class="chip cap">Capacity: ${CAPS[c.cap]}</span>`);
+  return out.join("");
+}
+function renderWeek(){
+  const w=WEEKS[st.week], p=st.picked;
+  stage().innerHTML=`<div class="weekbar"><div class="eyebrow">Step 2 of 3 · Week ${st.week+1} of ${WEEKS.length}</div></div>
+    <h2>${w.title}</h2>
+    ${w.pressure?`<div class="pressure-note"><b>From above · System pressure +${w.macro}</b>${w.pressure}</div>`:""}
+    <p class="intro" style="margin-top:14px">${w.setup}</p>
+    <div class="choices">${w.choices.map((c,i)=>`<button class="choice ${p===i?"picked":""}" data-i="${i}" ${p!==null?"disabled":""}><span class="k">${"ABC"[i]}</span><span>${c.t}</span></button>`).join("")}</div>
+    <div class="feedback ${p!==null?"show":""}">${p!==null?`<div class="eyebrow">What happened</div><div class="chips">${chipList(w.choices[p])}</div><p>${w.choices[p].fb}</p>
+      <button class="primary" id="next">${st.week<WEEKS.length-1?"Next week →":"See your debrief →"}</button>`:""}</div>`;
+  stage().querySelectorAll(".choice").forEach(b=>b.onclick=()=>{
+    if(st.picked!==null) return;
+    const i=+b.dataset.i, c=w.choices[i]; st.picked=i;
+    for(const k in (c.d||{})) st.m[k]=clamp(st.m[k]+c.d[k]);
+    if(c.comp) st.comp=clamp(st.comp+c.comp);
+    if(c.rec) st.rec+=c.rec;
+    if(c.extra) for(const k in c.extra) st.extra[k]+=c.extra[k];
+    if(c.cap!==undefined){st.caps[c.cap]++; st.best++;}
+    MEMBERS.forEach(m=>{st.peak[m.id]=Math.max(st.peak[m.id]||0,stageOf(stressOf(m)));});
+    render();
+    document.querySelector(".feedback").scrollIntoView({behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth",block:"nearest"});
+  });
+  const n=document.getElementById("next"); if(n) n.onclick=()=>{
+    if(st.week<WEEKS.length-1){st.week++; st.picked=null; enterWeek();} else {st.phase=2;}
+    render(); window.scrollTo({top:document.getElementById("steps").offsetTop-8});
+  };
+}
+
+/* ---------- phase 2 debrief ---------- */
+function resultSummary(){
+  const stages=MEMBERS.map(m=>stageOf(stressOf(m)));
+  const engaged=stages.filter(s=>s<=1).length;
+  const worst=Math.max(...stages);
+  let verdict, line;
+  if(engaged===4){verdict="Your team came through."; line="System pressure rose twice, and your choices kept nearly all of it from reaching your people.";}
+  else if(worst>=3){verdict="Your team is running on empty."; line="System pressure was the same for every player. The difference was how much of it got through you to the team.";}
+  else {verdict="Your team is strained but holding."; line="Some of your choices protected the team, and others let stress through. Look at the weeks where the meters dropped.";}
+  return {stages,engaged,verdict,line};
+}
+function renderDebrief(){
+  const r=resultSummary();
+  const capsUsed=st.caps.filter(x=>x>0).length;
+  const q=QUIZ.map((x,i)=>{
+    const ans=st.quiz[i];
+    return `<div class="q ${ans!==undefined?"answered":""}" data-q="${i}"><p>${i+1}. ${x.q}</p><div class="opts">${x.o.map((o,j)=>{
+      let cls=""; if(ans!==undefined){ if(j===x.a) cls="right"; else if(j===ans) cls="miss"; }
+      return `<button class="opt ${cls}" data-j="${j}" ${ans!==undefined?"disabled":""}>${o}</button>`;}).join("")}</div><p class="why">${x.why}</p></div>`;
+  }).join("");
+  const qScore=Object.keys(st.quiz).filter(i=>st.quiz[i]===QUIZ[i].a).length;
+  stage().innerHTML=`<div class="eyebrow">Step 3 of 3 · Debrief</div>
+    <p class="verdict">${r.verdict}</p>
+    <p class="intro">${r.line} At the end, <b>${r.engaged} of 4</b> people are in the first two stages. You made the protective choice in <b>${st.best} of ${WEEKS.length}</b> weeks.</p>
+    <hr>
+    <h3 style="font-size:22px">The five leadership capacities you used</h3>
+    <p class="small" style="margin-top:4px">The article names five connected capacities. You used ${capsUsed} of 5.</p>
+    <div class="caps">${CAPS.map((c,i)=>`<div class="cap ${st.caps[i]?"got":""}"><span class="box">${st.caps[i]?"✓":""}</span><span>${c}</span></div>`).join("")}</div>
+    <hr>
+    <h3 style="font-size:22px">Guess the numbers</h3>
+    <p class="small" style="margin-top:4px">Four figures from the article. Select your guess.</p>
+    <div class="quiz">${q}</div>
+    ${Object.keys(st.quiz).length===QUIZ.length?`<p style="margin-top:14px"><b>You got ${qScore} of ${QUIZ.length}.</b></p>`:""}
+    <hr>
+    <h3 style="font-size:22px">What to take with you</h3>
+    <div class="takeaways">
+      <div><b>It's occupational</b>In 2019 the WHO began describing burnout as an occupational phenomenon caused by chronic workplace stress, not as a personal medical condition.</div>
+      <div><b>Leaders filter pressure</b>Leaders can't fix the whole system, but they're a close, changeable influence on whether pressure turns into chronic stress.</div>
+      <div><b>SCARF is a lens</b>Status, Certainty, Autonomy, Relatedness and Fairness are a practical checklist. The authors note it's a framework for practitioners, not one derived from experiments.</div>
+      <div><b>Not inevitable</b>Burnout is a possible result of sustained stress, poor recovery and low psychological safety. Changing those conditions changes the odds.</div>
+    </div>
+    <div class="row">
+      <button class="primary" id="copy" style="margin-top:0">Copy my result to share</button>
+      <button class="ghost" id="again">Play again</button>
+      <span class="toast" id="toast" role="status"></span>
+    </div>`;
+  stage().querySelectorAll(".q").forEach(qe=>qe.querySelectorAll(".opt").forEach(b=>b.onclick=()=>{
+    st.quiz[+qe.dataset.q]=+b.dataset.j; renderDebrief();
+  }));
+  document.getElementById("again").onclick=()=>{st=fresh(); render(); window.scrollTo({top:0});};
+  document.getElementById("copy").onclick=async()=>{
+    const txt=`I just led a team through 8 weeks in "Hold the Line", a burnout simulator based on Kitayama & de Cosio (2026, Frontiers in Public Health).\n\nResult: ${r.verdict} ${r.engaged}/4 people stayed in the first two stages. I used ${capsUsed} of the 5 leadership capacities.\n\nThe lesson: burnout is shaped by how work is set up and led, not just by individual resilience.`;
+    const t=document.getElementById("toast");
+    try{await navigator.clipboard.writeText(txt); t.textContent="Copied. Paste it into your post.";}
+    catch(e){t.textContent="Copying was blocked here. Select the summary above and copy it by hand.";}
+  };
+}
+
+/* ---------- main ---------- */
+const stage=()=>document.getElementById("stage");
+function render(){
+  renderSteps(); renderMonitor();
+  if(st.phase===0) renderPuzzle(); else if(st.phase===1) renderWeek(); else renderDebrief();
+}
+function start(data){
+  st = (data && data.week!==undefined) ? data : fresh();
+  window.claude?.hot?.snapshot?.(()=>st);
+  render();
+}
+window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
+})();
+</script>
+</body>
+</html>
